@@ -1,4 +1,5 @@
 const predictionService = require("../services/prediction.service");
+const storageService = require("../services/storage.service");
 
 // Comprobar que el servicio está en marcha
 function health(req, res) {
@@ -35,14 +36,29 @@ async function predict(req, res) {
   const inicio = Date.now();
 
   try {
-    const { features } = req.body || {};
+    const { features, meta } = req.body || {};
+    const metadatos = meta || {};
 
+    // 1-4: Validar, normalizar y ejecutar el modelo
     const prediccion = await predictionService.predict(features);
+    const latencyMs = Date.now() - inicio;
 
-    res.status(201).json({
+    // 5: Guardar el resultado en MongoDB
+    const guardada = await storageService.savePrediction({
+      features: features,
       prediction: prediccion,
-      timestamp: new Date().toISOString(),
-      latencyMs: Date.now() - inicio
+      dataId: metadatos.dataId,
+      source: metadatos.source,
+      correlationId: metadatos.correlationId,
+      latencyMs: latencyMs
+    });
+
+    // 6: Devolver la predicción y sus metadatos
+    res.status(201).json({
+      predictionId: guardada._id,
+      prediction: prediccion,
+      timestamp: guardada.createdAt,
+      latencyMs: latencyMs
     });
   } catch (error) {
     console.error(error);
